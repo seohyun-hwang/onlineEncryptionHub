@@ -12,6 +12,7 @@ import java.lang.foreign.ValueLayout;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.CharBuffer;
+import java.util.Arrays;
 
 
 @Service
@@ -89,8 +90,11 @@ public class AES256Universal {
     // HMAC-SHA256 PBKDF2 salted masterKey stretching (iteration count: 600,000)
     public byte[] pbkdf2_hmacSha256(byte[] keyBytes, int keyLength, byte[] salt) {
         byte[] normalizedKey = new byte[64];
-        if (keyLength > 64) System.arraycopy(sha256.sha256(keyBytes), 0, normalizedKey, 0, 64);
-        else System.arraycopy(keyBytes, 0, normalizedKey, 0, keyLength);
+        if (keyLength > 64) {
+            System.arraycopy(sha256.sha256(keyBytes), 0, normalizedKey, 0, 32);
+        } else {
+            System.arraycopy(keyBytes, 0, normalizedKey, 0, keyLength);
+        }
 
         byte[] innerKeyPadding = new byte[64];
         byte[] outerKeyPadding = new byte[64];
@@ -99,33 +103,43 @@ public class AES256Universal {
             outerKeyPadding[i] = (byte) (normalizedKey[i] ^ 0x5C);
         }
 
-        byte[] hmacProcessed = sha256.hmacSha256(innerKeyPadding, outerKeyPadding, salt);
+        // RFC 8018: U_1 = PRF(Password, Salt || INT_32_BE(1))
+        byte[] saltWithBlockIndex = new byte[salt.length + 4];
+        System.arraycopy(salt, 0, saltWithBlockIndex, 0, salt.length);
+        saltWithBlockIndex[salt.length + 3] = 1;
+
+        byte[] hmacProcessed = sha256.hmacSha256(innerKeyPadding, outerKeyPadding, saltWithBlockIndex);
         byte[] accumulatorToReturn = hmacProcessed.clone();
         MemorySegment segment_accumulatorToReturn = MemorySegment.ofArray(accumulatorToReturn);
 
+        try {
+            for (int iteration = 1; iteration < 600_000; iteration++) {
+                hmacProcessed = sha256.hmacSha256(innerKeyPadding, outerKeyPadding, hmacProcessed);
+                MemorySegment cacheSegment_hmacProcessed = MemorySegment.ofArray(hmacProcessed);
 
-        for (int iteration = 0; iteration < 600000; iteration++) {
-            hmacProcessed = sha256.hmacSha256(innerKeyPadding, outerKeyPadding, hmacProcessed);
-            MemorySegment cacheSegment_hmacProcessed = MemorySegment.ofArray(hmacProcessed);
-
-            segment_accumulatorToReturn.set(
-                    longLayout_bigEndian, 0,
-                    segment_accumulatorToReturn.get(longLayout_bigEndian, 0) ^ cacheSegment_hmacProcessed.get(longLayout_bigEndian, 0)
-            );
-            segment_accumulatorToReturn.set(
-                    longLayout_bigEndian, 0,
-                    segment_accumulatorToReturn.get(longLayout_bigEndian, 8) ^ cacheSegment_hmacProcessed.get(longLayout_bigEndian, 8)
-            );
-            segment_accumulatorToReturn.set(
-                    longLayout_bigEndian, 0,
-                    segment_accumulatorToReturn.get(longLayout_bigEndian, 16) ^ cacheSegment_hmacProcessed.get(longLayout_bigEndian, 16)
-            );
-            segment_accumulatorToReturn.set(
-                    longLayout_bigEndian, 0,
-                    segment_accumulatorToReturn.get(longLayout_bigEndian, 24) ^ cacheSegment_hmacProcessed.get(longLayout_bigEndian, 24)
-            );
+                segment_accumulatorToReturn.set(
+                        longLayout_bigEndian, 0,
+                        segment_accumulatorToReturn.get(longLayout_bigEndian, 0)  ^ cacheSegment_hmacProcessed.get(longLayout_bigEndian, 0)
+                );
+                segment_accumulatorToReturn.set(
+                        longLayout_bigEndian, 8,
+                        segment_accumulatorToReturn.get(longLayout_bigEndian, 8)  ^ cacheSegment_hmacProcessed.get(longLayout_bigEndian, 8)
+                );
+                segment_accumulatorToReturn.set(
+                        longLayout_bigEndian, 16,
+                        segment_accumulatorToReturn.get(longLayout_bigEndian, 16) ^ cacheSegment_hmacProcessed.get(longLayout_bigEndian, 16)
+                );
+                segment_accumulatorToReturn.set(
+                        longLayout_bigEndian, 24,
+                        segment_accumulatorToReturn.get(longLayout_bigEndian, 24) ^ cacheSegment_hmacProcessed.get(longLayout_bigEndian, 24)
+                );
+            }
+            return accumulatorToReturn;
+        } finally {
+            Arrays.fill(normalizedKey, (byte) 0);
+            Arrays.fill(innerKeyPadding, (byte) 0);
+            Arrays.fill(outerKeyPadding, (byte) 0);
         }
-        return accumulatorToReturn;
     }
     public byte[] charToByteArr(char[] input) {
         if (input == null || input.length == 0) return new byte[0];
@@ -148,7 +162,7 @@ public class AES256Universal {
         for (int i = 0; i < 8; i++) {
             // every time a 1-bit is found in operand2, XORing the product with the proper shift of operand1 will function as addition.
             productAccumulator ^= operand1 & -(operand2 & 1); // the two's complement of -1 is all 1s; the two's complement of 0 is all 0s.
-            int maskBinary_all1ifOverflow = -(operand1 & 0x80);
+            int maskBinary_all1ifOverflow = -((operand1 >>> 7) & 1);
             operand1 <<= 1; // Multiplying operand1 by 2, which translates to left shift of operand1 by 1 bit
             // multiply operand1 by GF(2^8) polynomial 0x11b until it is certainly within the Galois field.
             operand1 ^= 0x11b & maskBinary_all1ifOverflow;

@@ -1,7 +1,7 @@
 package com.example.encryptMsg.controllerTests;
 
 import com.example.encryptMsg.controller.DistributedTaskController;
-import com.example.encryptMsg.service.TaskScheduleService;
+import com.example.encryptMsg.service.scheduling.TaskScheduleService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

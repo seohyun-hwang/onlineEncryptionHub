@@ -19,7 +19,6 @@ export default function DistributedTaskDashboard() {
   const [result, setResult] = useState<string>('');
   const [error, setError] = useState<string>('');
 
-  // Fixed TS7006: Type the form submit event
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
@@ -39,7 +38,6 @@ export default function DistributedTaskDashboard() {
       setTaskId(data.taskId);
       setStatus(data.status);
     } catch (err: unknown) {
-      // Fixed TS18046: Safely narrow unknown error
       if (err instanceof Error) {
         setError(err.message);
       } else {
@@ -50,7 +48,6 @@ export default function DistributedTaskDashboard() {
   };
 
   useEffect(() => {
-    // Fixed TS7034 & TS7005: Explicitly type the interval ID
     let pollingInterval: ReturnType<typeof setInterval> | undefined;
 
     const checkStatus = async () => {
@@ -89,7 +86,7 @@ export default function DistributedTaskDashboard() {
       <h2>Online Encryption Hub</h2>
 
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        {/* Fixed TS2322: rows must be a number {4}, not string "4" */}
+        {}
         <textarea
           rows={4}
           placeholder="Enter text to encrypt..."

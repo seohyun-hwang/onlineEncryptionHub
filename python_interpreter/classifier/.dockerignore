@@ -1,0 +1,11 @@
+# Environment
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.iml
+
+# Protobuf
+honeypot_pb2.py
+honeypot_pb2_grpc.py

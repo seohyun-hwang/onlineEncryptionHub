@@ -12,4 +12,9 @@ public interface CryptographyToggleInterface {
 
     // returns plaintext char-array
     char[] decryptionAES(byte[] ciphertext, byte[] iv, char[] password, byte[] expansionSalt, String cipherMode) throws Exception;
+
+    // lightweight primitives
+    byte[] sha256(byte[] input);
+    byte[] hmacSha256(byte[] key, byte[] message);
+    boolean constantTimeEquals(byte[] a, byte[] b);
 }

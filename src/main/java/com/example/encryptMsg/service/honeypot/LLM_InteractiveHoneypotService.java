@@ -4,11 +4,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.http.*;
 import org.springframework.context.annotation.Profile;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
@@ -39,20 +36,6 @@ public class LLM_InteractiveHoneypotService {
 
     @Autowired
     private HoneypotDirectoryComponent honeypotDirectory; // LLM cache
-
-    // a function for starting the LLM in the background immediatley upon project start so that its first response doesn't take forever
-    // called in the main class "EncryptMsgApplication"
-    @Async
-    @EventListener(ApplicationReadyEvent.class)
-    public void warmUpLLMOnStartup() {
-        try {
-            // Perform a lightweight dummy completion query here
-            logger.info("Warming up LLM Honeypot model asynchronously...");
-            // call your LLM client with a short 3-5 second timeout
-        } catch (Exception e) {
-            logger.warn("LLM Warmup failed or timed out. Falling back to local heuristic mode: {}", e.getMessage());
-        }
-    }
 
     public String returnDistractionResponse(String attackerInput) {
         attackerInput = attackerInput.trim();
@@ -117,7 +100,7 @@ public class LLM_InteractiveHoneypotService {
 
         Map<String, Object> requestBody = new HashMap<>();
         requestBody.put("model", modelName);
-        requestBody.put("temperature", 0.7);
+        requestBody.put("temperature", 0);
         requestBody.put("messages", List.of(
                 Map.of("role", "system", "content", systemPrompt),
                 Map.of("role", "user", "content", attackerInput)

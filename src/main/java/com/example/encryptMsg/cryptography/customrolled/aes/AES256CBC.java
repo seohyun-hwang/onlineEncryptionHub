@@ -27,6 +27,9 @@ public class AES256CBC extends AES256Universal {
         return paddedBytes;
     }
     public byte[] aes256encryptionCBC(byte[] plaintextBytesUnpadded, int[] expansionArr, byte[] iv) {
+        if (iv == null || iv.length != 16) {
+            throw new IllegalArgumentException("AES-CBC requires a 16-byte IV.");
+        }
         byte[] plaintextBytesPadded = paddingPKCS7(plaintextBytesUnpadded);
 
         byte[][] plaintext16ByteBlocks = new byte[plaintextBytesPadded.length / 16][16];
@@ -60,6 +63,13 @@ public class AES256CBC extends AES256Universal {
         return plaintextBytesPadded;
     }
     public char[] aes256decryptionCBC(byte[] ciphertextInput, int[] expansionArr, byte[] iv) {
+        if (iv == null || iv.length != 16) {
+            throw new IllegalArgumentException("AES-CBC requires a 16-byte IV.");
+        }
+        if (ciphertextInput == null || ciphertextInput.length == 0 || (ciphertextInput.length & 15) != 0) {
+            throw new IllegalArgumentException("Invalid ciphertext length for AES-CBC.");
+        }
+
         byte[][] ciphertext16ByteBlocks = new byte[ciphertextInput.length / 16][16];
         for (int i = 0, blockIndex = 0; i < ciphertextInput.length; i += 16, blockIndex++) {
             ByteVector.fromArray(vectorSpecies_block128bit, ciphertextInput, i)

@@ -1,4 +1,4 @@
-package com.example.encryptMsg.service;
+package com.example.encryptMsg.service.telemetry;
 
 import com.example.encryptMsg.grpc.SessionTelemetry;
 import org.springframework.context.annotation.Profile;
@@ -33,29 +33,23 @@ public class TelemetryService {
         double timeVariance = 0.0;
 
         try (Jedis jedis = jedisPool.getResource()) {
-            // 1. Add current request timestamp
             jedis.zadd(redisKey, now, uniqueMember);
 
-            // 2. Remove old requests outside the 30-second window
             jedis.zremrangeByScore(redisKey, 0, windowStart);
             jedis.expire(redisKey, WINDOW_SECONDS); // Auto-cleanup
 
-            // 3. Fetch remaining timestamps in the window
             List<String> windowRequests = jedis.zrange(redisKey, 0, -1);
 
-            // Calculate Request Rate (requests per second over the window)
             requestRate = (double) windowRequests.size() / WINDOW_SECONDS;
 
-            // Calculate Time Variance (standard deviation of time between requests)
             if (windowRequests.size() > 1) {
                 timeVariance = calculateTimeVariance(windowRequests);
             }
         }
 
-        // Calculate Payload Entropy (randomness of the text)
         double payloadEntropy = calculateShannonEntropy(payload);
 
-        // Build and return the gRPC Protobuf object
+        // gRPC protobuf object
         return SessionTelemetry.newBuilder()
                 .setRequestRate(requestRate)
                 .setTimeVariance(timeVariance)

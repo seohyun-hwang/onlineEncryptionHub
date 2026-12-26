@@ -1,5 +1,6 @@
-package com.example.encryptMsg.service;
+package com.example.encryptMsg.service.scheduling;
 
+import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -11,13 +12,15 @@ import java.time.Instant;
 import java.util.*;
 
 @Service
-public class TaskScheduleService { // Redis-based task scheduler
+public class TaskScheduleService {
 
     private final JedisPool pool;
     private final String appMode;
 
     private static final String QUEUE_PENDING = "tasks:pending";
     private static final String ZSET_IN_FLIGHT = "tasks:in_flight";
+    private static final int MAX_RETRIES = 3;
+    private static final long COMPLETED_TTL_SECONDS = 86_400; // 24 hours
 
     public TaskScheduleService(
             @Value("${REDIS_HOST:localhost}") String redisHost,
@@ -30,7 +33,8 @@ public class TaskScheduleService { // Redis-based task scheduler
         poolConfig.setMinIdle(4);
         poolConfig.setTestOnBorrow(true);
 
-        this.pool = new JedisPool(poolConfig, redisHost, redisPort, 2000);
+        // Socket timeout (10s) must exceed brpop timeout (5s)
+        this.pool = new JedisPool(poolConfig, redisHost, redisPort, 10_000);
         this.appMode = appMode;
     }
 
@@ -39,7 +43,8 @@ public class TaskScheduleService { // Redis-based task scheduler
             Map<String, String> data = Map.of(
                     "id", taskId,
                     "payload", payload,
-                    "status", "PENDING"
+                    "status", "PENDING",
+                    "retries", "0"
             );
             jedis.hset("task:" + taskId, data);
             jedis.lpush(QUEUE_PENDING, taskId);
@@ -74,6 +79,7 @@ public class TaskScheduleService { // Redis-based task scheduler
                     "status", "COMPLETED",
                     "result", result
             ));
+            jedis.expire("task:" + taskId, COMPLETED_TTL_SECONDS);
         }
     }
 
@@ -92,12 +98,28 @@ public class TaskScheduleService { // Redis-based task scheduler
         try (Jedis jedis = pool.getResource()) {
             List<String> expiredTasks = jedis.zrangeByScore(ZSET_IN_FLIGHT, 0, now);
             for (String taskId : expiredTasks) {
-                System.out.printf("[Reaper] Lease expired for task %s. Re-enqueuing.%n", taskId);
-                jedis.zrem(ZSET_IN_FLIGHT, taskId);
-                jedis.hset("task:" + taskId, "status", "PENDING");
-                jedis.rpush(QUEUE_PENDING, taskId);
+                // Atomic check: only proceed if this call actually claimed the expired lease
+                if (jedis.zrem(ZSET_IN_FLIGHT, taskId) != 1) {
+                    continue;
+                }
+
+                long retries = jedis.hincrBy("task:" + taskId, "retries", 1);
+                if (retries > MAX_RETRIES) {
+                    System.err.printf("[Reaper] Task %s exceeded max retries. Marking FAILED.%n", taskId);
+                    jedis.hset("task:" + taskId, "status", "FAILED");
+                    jedis.expire("task:" + taskId, COMPLETED_TTL_SECONDS);
+                } else {
+                    System.out.printf("[Reaper] Lease expired for task %s (attempt %d). Re-enqueuing.%n", taskId, retries);
+                    jedis.hset("task:" + taskId, "status", "PENDING");
+                    jedis.rpush(QUEUE_PENDING, taskId);
+                }
             }
         }
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        pool.close();
     }
 
     public record TaskRecord(String id, String payload) {}

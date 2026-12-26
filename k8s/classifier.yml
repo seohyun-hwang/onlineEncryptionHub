@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: classifier
+spec:
+  selector:
+    app: classifier
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: 50051
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grpc-classifier-service
+spec:
+  selector:
+    app: classifier
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: 50051

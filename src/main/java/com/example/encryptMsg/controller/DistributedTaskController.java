@@ -1,6 +1,6 @@
 package com.example.encryptMsg.controller;
 
-import com.example.encryptMsg.service.TaskScheduleService;
+import com.example.encryptMsg.service.scheduling.TaskScheduleService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -29,9 +29,7 @@ public class DistributedTaskController {
     }
 
     @GetMapping("/{taskId}/status")
-    public ResponseEntity<?> getStatus(@PathVariable String taskId) {
-        return scheduler.getTaskStatus(taskId)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<Map<String, String>> getStatus(@PathVariable String taskId) {
+        return ResponseEntity.of(scheduler.getTaskStatus(taskId));
     }
 }

@@ -60,15 +60,9 @@ spec:
                   name: app-secrets
                   key: POSTGRES_PASSWORD
             - name: GRPC_CLASSIFIER_HOST
-              valueFrom:
-                configMapKeyRef:
-                  name: app-config
-                  key: GRPC_CLASSIFIER_HOST
+              value: "grpc-classifier-service"
             - name: GRPC_CLASSIFIER_PORT
-              valueFrom:
-                configMapKeyRef:
-                  name: app-config
-                  key: GRPC_CLASSIFIER_PORT
+              value: "50051"
           startupProbe:
             httpGet:
               path: /

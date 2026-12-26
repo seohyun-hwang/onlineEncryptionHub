@@ -4,7 +4,7 @@ option java_multiple_files = true;
 option java_package = "com.example.encryptMsg.grpc";
 
 service BotClassifier {
-  rpc ClassifyTraffic (SessionTelemetry) returns (PredictionResult);
+  rpc classifyTraffic (SessionTelemetry) returns (PredictionResult);
 }
 
 message SessionTelemetry {
@@ -16,5 +16,5 @@ message SessionTelemetry {
 
 message PredictionResult {
   bool is_bot = 1;
-  double confidence = 2;
+  float confidence = 2;
 }

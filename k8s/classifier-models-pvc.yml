@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: classifier-models-pvc
+spec:
+  accessModes:
+    # Use ReadWriteMany on multi-node clusters (EFS, Filestore, Azure Files, NFS, Longhorn).
+    # Switch to ReadWriteOnce if running locally on Docker Desktop, Minikube, Kind, or k3s.
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

@@ -1,7 +1,7 @@
 package com.example.encryptMsg.controller;
 
 import com.example.encryptMsg.service.honeypot.LLM_InteractiveHoneypotService;
-import com.example.encryptMsg.service.TelemetryService;
+import com.example.encryptMsg.service.telemetry.TelemetryService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -38,19 +38,14 @@ public class HoneypotController {
             @RequestBody Map<String, String> payload,
             HttpServletRequest request)
     {
-        // 1. Extract the raw string first
         String userInput = payload.getOrDefault("command", "");
-
-        // 2. Pass the extracted string (not the Map) to the telemetry service
         SessionTelemetry telemetry = telemetryService.calculateMetrics(request.getRemoteAddr(), userInput);
-
         PredictionResult prediction = classifierStub.classifyTraffic(telemetry);
 
         if (prediction.getIsBot()) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
 
-        // 3. Pass the extracted string to the LLM
         String llmResponse = honeypotServiceLLM.returnDistractionResponse(userInput);
 
         return ResponseEntity.ok(Map.of("response", llmResponse));

@@ -1,4 +1,6 @@
-Disclaimer: Cryptographic algorithms are built completely from scratch purely for self-educational purposes. Not for production use!!!
+Disclaimer 1: Cryptographic algorithms are built completely from scratch purely for self-educational purposes. Not for production use!!!
+
+Disclaimer 2: All these cybersecurity measures are sort of pointless if it's not used over HTTPS.
 
 Since custom-rolled cryptography is unprofessional, I also included a fully library-based version of the cryptography in `src/main/java/com.example.encryptMsg/cryptogrpahy/EncryptionLibrary.java`. The custom version is in `EncryptionCustom.java`.
 

@@ -3,6 +3,7 @@ package com.example.encryptMsg.cryptography;
 import com.example.encryptMsg.cryptography.customrolled.AES256Universal;
 import com.example.encryptMsg.cryptography.customrolled.aes.AES256CBC;
 import com.example.encryptMsg.cryptography.customrolled.aes.AES256GCM;
+import com.example.encryptMsg.cryptography.customrolled.sha.SHA256;
 import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 import java.util.Arrays;
@@ -12,12 +13,16 @@ import java.util.Arrays;
 @Service("custom")
 public class Encryption_CustomRolled implements CryptographyToggleInterface {
     private final AES256Universal aesUniversal;
+    private final SHA256 sha256methods;
     private final AES256GCM aesGcm;
     private final AES256CBC aesCbc;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public Encryption_CustomRolled(AES256Universal aesUniversal, AES256GCM aesGcm, AES256CBC aesCbc) {
+    public Encryption_CustomRolled(
+            AES256Universal aesUniversal, AES256GCM aesGcm, AES256CBC aesCbc,
+            SHA256 sha256methods) {
         this.aesUniversal = aesUniversal;
+        this.sha256methods = sha256methods;
         this.aesGcm = aesGcm;
         this.aesCbc = aesCbc;
     }
@@ -74,5 +79,20 @@ public class Encryption_CustomRolled implements CryptographyToggleInterface {
             case "CBC" -> aesCbc.aes256decryptionCBC(ciphertext, roundKeys, iv);
             default -> throw new IllegalStateException("Unexpected value: " + cipherMode);
         };
+    }
+
+    @Override
+    public byte[] sha256(byte[] input) {
+        return sha256methods.sha256(input);
+    }
+
+    @Override
+    public byte[] hmacSha256(byte[] key, byte[] message) {
+        return sha256methods.hmacSha256(key, message);
+    }
+
+    @Override
+    public boolean constantTimeEquals(byte[] a, byte[] b) {
+        return aesUniversal.compareByteArrays_constantTime(a, b);
     }
 }

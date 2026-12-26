@@ -1,7 +1,7 @@
 package com.example.encryptMsg.serviceTests;
 
-import com.example.encryptMsg.service.TaskScheduleService;
-import com.example.encryptMsg.service.TaskScheduleService.TaskRecord;
+import com.example.encryptMsg.service.scheduling.TaskScheduleService;
+import com.example.encryptMsg.service.scheduling.TaskScheduleService.TaskRecord;
 
 import org.junit.jupiter.api.*;
 import redis.clients.jedis.Jedis;

@@ -93,7 +93,7 @@ public class SHA256 {
                         (rightRotation(variables[0], 2)
                                 ^ rightRotation(variables[0], 13)
                                 ^ rightRotation(variables[0], 22)
-                        ) + (variables[0] & variables[1]) ^ (variables[0] & variables[2]) ^ (variables[1] & variables[2]); // "majority"-function
+                        ) + ((variables[0] & variables[1]) ^ (variables[0] & variables[2]) ^ (variables[1] & variables[2])); // "majority"-function
                 variables[7] = variables[6];
                 variables[6] = variables[5];
                 variables[5] = variables[4];
@@ -115,6 +115,8 @@ public class SHA256 {
 
         return Arrays.copyOfRange(freeByteArray, 0, 32);
     }
+
+    // 3-arg HMAC-SHA-256
     public byte[] hmacSha256(byte[] innerKeyPadding, byte[] outerKeyPadding, byte[] messageBytes) {
         byte[] innerPaddedMessage = new byte[64 + messageBytes.length];
         System.arraycopy(innerKeyPadding, 0, innerPaddedMessage, 0, 64);
@@ -125,5 +127,28 @@ public class SHA256 {
         System.arraycopy(sha256(innerPaddedMessage), 0, outerPaddedInnerHash, 64, 32);
 
         return sha256(outerPaddedInnerHash);
+    }
+
+    // 2-arg HMAC-SHA-256
+    public byte[] hmacSha256(byte[] key, byte[] message) {
+        byte[] normalizedKey = new byte[64];
+        if (key.length > 64) {
+            System.arraycopy(sha256(key), 0, normalizedKey, 0, 32);
+        } else {
+            System.arraycopy(key, 0, normalizedKey, 0, key.length);
+        }
+        byte[] ipad = new byte[64];
+        byte[] opad = new byte[64];
+        for (int i = 0; i < 64; i++) {
+            ipad[i] = (byte) (normalizedKey[i] ^ 0x36);
+            opad[i] = (byte) (normalizedKey[i] ^ 0x5C);
+        }
+        try {
+            return hmacSha256(ipad, opad, message);
+        } finally {
+            Arrays.fill(normalizedKey, (byte) 0);
+            Arrays.fill(ipad, (byte) 0);
+            Arrays.fill(opad, (byte) 0);
+        }
     }
 }

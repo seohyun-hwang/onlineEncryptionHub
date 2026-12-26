@@ -1,0 +1,164 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bot-classifier-retrain
+spec:
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          initContainers:
+            - name: export-telemetry
+              image: postgres:16-alpine
+              env:
+                - name: PGHOST
+                  value: "postgres-service"
+                - name: PGPORT
+                  value: "5432"
+                - name: PGDATABASE
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-credentials
+                      key: POSTGRES_DB # keep your existing key name if different
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-credentials
+                      key: POSTGRES_USER # keep your existing key name if different
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-credentials
+                      key: POSTGRES_PASSWORD # keep your existing key name if different
+                - name: TABLE_NAME
+                  value: "session_telemetry"
+                - name: LABEL_COL
+                  value: "is_bot"
+                - name: MIN_PER_CLASS
+                  value: "10"
+                - name: MAX_PER_IP
+                  value: "20"
+                - name: COOLING_MINUTES
+                  value: "5"
+                - name: VETO_WINDOW_MINUTES
+                  value: "15"
+              command: [ "/bin/sh", "-c" ]
+              args:
+                - |
+                  set -eu
+                  
+                  # 1. Gate 2: Retroactively label verified human rows after cooling-off window
+                  #    with a +/-15m honeypot veto per client_ip.
+                  PROMOTED=$(psql -v ON_ERROR_STOP=1 -t -A -c "
+                    WITH updated AS (
+                      UPDATE ${TABLE_NAME} t
+                      SET ${LABEL_COL} = FALSE
+                      WHERE t.${LABEL_COL} IS NULL
+                        AND t.human_verified = TRUE
+                        AND t.client_ip IS NOT NULL
+                        AND t.created_at < NOW() - INTERVAL '${COOLING_MINUTES} minutes'
+                        AND t.invalid_path_ratio < 0.2
+                        AND NOT EXISTS (
+                          SELECT 1
+                          FROM ${TABLE_NAME} b
+                          WHERE b.client_ip = t.client_ip
+                            AND b.${LABEL_COL} IS TRUE
+                            AND b.created_at BETWEEN t.created_at - INTERVAL '${VETO_WINDOW_MINUTES} minutes'
+                                                 AND t.created_at + INTERVAL '${VETO_WINDOW_MINUTES} minutes'
+                        )
+                      RETURNING 1
+                    )
+                    SELECT COUNT(*) FROM updated;
+                  ")
+                  echo "Retroactively labeled human rows (Gate 2): ${PROMOTED:-0}"
+                  
+                  # 2. Count labeled rows AFTER applying the per-IP cap so threshold matches exported CSV
+                  COUNTS=$(psql -v ON_ERROR_STOP=1 -t -A -F '|' -c "
+                    WITH ranked AS (
+                      SELECT
+                        ${LABEL_COL} AS is_bot,
+                        ROW_NUMBER() OVER (
+                          PARTITION BY COALESCE(client_ip, 'unknown'), ${LABEL_COL}
+                          ORDER BY created_at DESC
+                        ) AS rn
+                      FROM ${TABLE_NAME}
+                      WHERE ${LABEL_COL} IS NOT NULL
+                    )
+                    SELECT
+                      COUNT(*) FILTER (WHERE is_bot IS TRUE),
+                      COUNT(*) FILTER (WHERE is_bot IS FALSE)
+                    FROM ranked
+                    WHERE rn <= ${MAX_PER_IP};
+                  ")
+                  
+                  BOT_COUNT=$(echo "$COUNTS" | cut -d'|' -f1)
+                  HUMAN_COUNT=$(echo "$COUNTS" | cut -d'|' -f2)
+                  echo "Capped labeled rows (max ${MAX_PER_IP}/IP/class): bot=${BOT_COUNT:-0}, human=${HUMAN_COUNT:-0}"
+                  
+                  if [ "${BOT_COUNT:-0}" -lt "$MIN_PER_CLASS" ] || [ "${HUMAN_COUNT:-0}" -lt "$MIN_PER_CLASS" ]; then
+                    echo "Below MIN_PER_CLASS=${MIN_PER_CLASS}; skipping export without error."
+                    exit 0
+                  fi
+                  
+                  # 3. Export capped rows atomically for the trainer container
+                  psql -v ON_ERROR_STOP=1 -c "
+                    COPY (
+                      WITH ranked AS (
+                        SELECT
+                          request_rate,
+                          time_variance,
+                          invalid_path_ratio,
+                          payload_entropy,
+                          ${LABEL_COL} AS is_bot,
+                          ROW_NUMBER() OVER (
+                            PARTITION BY COALESCE(client_ip, 'unknown'), ${LABEL_COL}
+                            ORDER BY created_at DESC
+                          ) AS rn
+                        FROM ${TABLE_NAME}
+                        WHERE ${LABEL_COL} IS NOT NULL
+                      )
+                      SELECT
+                        request_rate,
+                        time_variance,
+                        invalid_path_ratio,
+                        payload_entropy,
+                        is_bot
+                      FROM ranked
+                      WHERE rn <= ${MAX_PER_IP}
+                    ) TO STDOUT WITH CSV HEADER
+                  " > /work/honeypot_telemetry.csv.tmp
+                  
+                  mv /work/honeypot_telemetry.csv.tmp /work/honeypot_telemetry.csv
+                  echo "Exported $(wc -l < /work/honeypot_telemetry.csv) lines to /work/honeypot_telemetry.csv"
+              volumeMounts:
+                - name: workdir
+                  mountPath: /work
+          containers:
+            - name: trainer
+              image: onlineencryptionhub-classifier:latest
+              imagePullPolicy: IfNotPresent
+              command: ["python", "-u", "train_model.py", "--skip-if-missing", "--atomic-release"]
+              env:
+                - name: CSV_PATH
+                  value: "/work/honeypot_telemetry.csv"
+                - name: MODEL_DIR
+                  value: "/models"
+              volumeMounts:
+                - name: workdir
+                  mountPath: /work
+                  readOnly: true
+                - name: models
+                  mountPath: /models
+          volumes:
+            - name: workdir
+              emptyDir: {}
+            - name: models
+              persistentVolumeClaim:
+                claimName: classifier-models-pvc

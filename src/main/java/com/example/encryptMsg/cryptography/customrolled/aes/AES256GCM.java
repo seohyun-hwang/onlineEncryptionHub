@@ -78,7 +78,7 @@ public class AES256GCM extends AES256Universal {
 
         for (int i = 0; i < 128; i++) {
             int arrayIndex_operand2 = i >> 6; // 63 is a bitstream of six 1's. This field equals 0 if i < 64 and 1 if i >= 64.
-            int presentBitModulo64_operand2 = i & 63; // functions as i % 64
+            int presentBitModulo64_operand2 = 63 - (i & 63); // functions as MSB-first i % 64
             long presentBit_operand2 = (operand2[arrayIndex_operand2] >>> presentBitModulo64_operand2) & 1L; // least-significant-byte after right-shift
 
             // every time a 1-bit is found in operand2, XORing the product-array with the proper shift of operand1 will function as addition.
