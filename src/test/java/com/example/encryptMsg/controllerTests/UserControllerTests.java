@@ -1,5 +1,8 @@
 package com.example.encryptMsg.controllerTests;
 
+import com.example.encryptMsg.filter.BotTelemetryFilter;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import com.example.encryptMsg.controller.UserController;
 import com.example.encryptMsg.payload.CreateMessageResponse;
 import com.example.encryptMsg.service.UserService;
@@ -16,7 +19,13 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(UserController.class)
+@WebMvcTest(
+        controllers = UserController.class,
+        excludeFilters = @ComponentScan.Filter(
+                type = FilterType.ASSIGNABLE_TYPE,
+                classes = BotTelemetryFilter.class
+        )
+)
 class UserControllerTests {
 
     @Autowired

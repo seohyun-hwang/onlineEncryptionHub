@@ -24,7 +24,7 @@ public class CryptoAlgoTests_CustomRolled {
         AES256Universal aesUniversal = new AES256Universal(sha256);
         AES256GCM aesGcm = new AES256GCM(sha256);
         AES256CBC aesCbc = new AES256CBC(sha256);
-        encryptionCustomRolled = new Encryption_CustomRolled(aesUniversal, aesGcm, aesCbc);
+        encryptionCustomRolled = new Encryption_CustomRolled(aesUniversal, aesGcm, aesCbc, sha256);
     }
 
     @Test

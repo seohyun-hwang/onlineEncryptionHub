@@ -1,5 +1,8 @@
 package com.example.encryptMsg.controllerTests;
 
+import com.example.encryptMsg.filter.BotTelemetryFilter;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import com.example.encryptMsg.controller.DistributedTaskController;
 import com.example.encryptMsg.service.scheduling.TaskScheduleService;
 import org.junit.jupiter.api.DisplayName;
@@ -22,7 +25,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(DistributedTaskController.class)
+@WebMvcTest(
+        controllers = DistributedTaskController.class,
+        excludeFilters = @ComponentScan.Filter(
+                type = FilterType.ASSIGNABLE_TYPE,
+                classes = BotTelemetryFilter.class
+        )
+)
 class TaskControllerTests {
 
     @Autowired

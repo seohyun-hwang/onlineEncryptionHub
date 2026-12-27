@@ -29,7 +29,7 @@ public class GcmTamperingTests {
         AES256CBC aesCbc = new AES256CBC(sha256);
 
         encryptionLibraryReliant = new Encryption_LibraryReliant(aesUniversal);
-        encryptionCustomRolled = new Encryption_CustomRolled(aesUniversal, aesGcm, aesCbc);
+        encryptionCustomRolled = new Encryption_CustomRolled(aesUniversal, aesGcm, aesCbc, sha256);
     }
 
     @Test
